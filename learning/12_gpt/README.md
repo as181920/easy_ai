@@ -50,3 +50,26 @@ The [recorded run](results.json) includes the seed, step count, environment, and
 [Experiment code](../lib/easy_ai_learning/gpt/experiment.rb) connects the steps; shared data generators are in [course/data.rb](../lib/easy_ai_learning/course/data.rb). Core checks are in the [tests](../test/course/gpt_test.rb), with additional gradient comparisons in [derivatives_test.rb](../test/course/derivatives_test.rb). Tests check deterministic formulas, shapes, masks, gradients, state, and parameter updates. They do not train toward a required accuracy or weight distribution.
 
 Artifacts include the actual data, JSON inference state, history, diagnostics, and SVG figures. Full local parameters and histories remain under the ignored `runs/` directory; the repository contains only compact result summaries and figures. The non-neural experiments in 00/07 and the interactive training in 15 use task-specific records rather than forcing every result into a classification-loss format.
+
+## Optional lab · Let Qwen3 call a Ruby tool
+
+Ask a local Qwen3 model which chapter teaches a topic. The client sends a tool definition alongside the question. The model chooses a search term, Ruby searches the English chapter titles, and a second completion uses the matches to answer. In the terminal, `→` shows the requested tool and its arguments, and `←` shows the data Ruby sent back. [Runnable Ruby example](tool_call.rb)
+
+From the repository root, start the project's llama.cpp build with the [Qwen3-4B Q4_K_M file used in chapter 11](../11_transformer/README.md#inspect-registered-modules-and-stored-tensors). The chat template renders the tool definitions and results.
+
+```bash
+data/distillation/runtime/build/bin/llama-server \
+  --model data/distillation/downloads/Qwen3-4B-Q4_K_M.gguf \
+  --alias qwen3-4b-q4km --host 127.0.0.1 --port 18081 \
+  --ctx-size 4096 --parallel 1 --n-gpu-layers 99 --jinja
+```
+
+In a second terminal, run the sample. Use `--n-gpu-layers 0` on the server command for CPU inference.
+
+```bash
+bundle exec ruby learning/12_gpt/tool_call.rb "Which chapter teaches LoRA? Give its README path."
+```
+
+On the local Q4_K_M run, the model requested `search_course({"query":"LoRA"})`, received `learning/14_transfer_learning/README.md`, and cited that path. Follow the same call ID from the assistant's `tool_calls` entry to Ruby's `role: "tool"` reply. That ID keeps each result associated with its request when a turn contains multiple calls.
+
+The [offline tests](../test/course/tool_call_test.rb) feed scripted model responses through the HTTP client and execute the real Ruby search against a temporary chapter. Run them with `bundle exec ruby learning/test/course/tool_call_test.rb`.
