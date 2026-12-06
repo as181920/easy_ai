@@ -16,7 +16,7 @@ module CourseSite
       @site = site
       @documents = ["learning/README.md", *Dir.glob("learning/[0-9][0-9]_*/README.md", base: ROOT).sort, *EXTRA]
       @assets = Dir.glob("learning/**/*", base: ROOT).select do |path|
-        File.file?(File.join(ROOT, path)) && %w[.rb .json .svg .png .jpg .jpeg .webp].include?(File.extname(path))
+        File.file?(File.join(ROOT, path)) && path.end_with?(".rb", ".json", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".dot.erb")
       end
       @documents.each_with_index { |path, index| document_page(path, index) }
       @assets.each { |path| asset(path) }

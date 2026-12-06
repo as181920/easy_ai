@@ -1,0 +1,39 @@
+digraph qwen3 {
+  graph [rankdir=BT bgcolor="white" pad=0.22 nodesep=0.3 ranksep=0.32 fontname="DejaVu Sans" fontsize=15 fontcolor="#243746"]
+  node [shape=box style="rounded,filled" color="#506372" fillcolor="#f0f4f6" fontcolor="#172c38" fontname="DejaVu Sans" fontsize=13 margin="0.14,0.07"]
+  edge [color="#344957" arrowsize=0.76 fontname="DejaVu Sans" fontsize=11 fontcolor="#344957"]
+
+  ids [label="Input token IDs" fillcolor="#f8e0e4"]
+  embed [label="Token embedding · width <%= width %>" fillcolor="#f8e0e4"]
+  ids -> embed
+  subgraph cluster_decoder {
+    label="Qwen3 decoder block × <%= layers %>"; labelloc=t; labeljust=l; style="rounded"; color="#8e9ca6"; margin=16
+    x [label="Block input"]
+    norm1 [label="RMSNorm" fillcolor="#f7edb3"]
+    q [label="Q projection\n<%= heads %> heads\nQ RMSNorm → RoPE" fillcolor="#ffe2ba"]
+    k [label="K projection\n<%= kv_heads %> heads\nK RMSNorm → RoPE" fillcolor="#ffe2ba"]
+    v [label="V projection\n<%= kv_heads %> heads" fillcolor="#ffe2ba"]
+    attn [label="Causal grouped-query attention\nattention-weighted V → output projection" fillcolor="#ffe2ba"]
+    add1 [label="Add" fillcolor="#f7edb3"]
+    norm2 [label="RMSNorm" fillcolor="#f7edb3"]
+    gate [label="Gate projection → SiLU" fillcolor="#ccebf4"]
+    up [label="Up projection" fillcolor="#ccebf4"]
+    product [label="Elementwise product · width <%= intermediate %>\nDown projection" fillcolor="#ccebf4"]
+    add2 [label="Add" fillcolor="#f7edb3"]
+    x -> norm1
+    norm1 -> {q k v}
+    {q k v} -> attn
+    attn -> add1
+    x:e -> add1:e [label="residual" color="#627d88"]
+    add1 -> norm2
+    norm2 -> {gate up}
+    {gate up} -> product
+    product -> add2
+    add1:e -> add2:e [label="residual" color="#627d88"]
+  }
+  embed -> x
+  final [label="Final RMSNorm" fillcolor="#f7edb3"]
+  head [label="Vocabulary projection\n<%= tied ? 'shared token embedding weights' : 'separate output weights' %>" fillcolor="#dfe2f7"]
+  logits [label="Next-token logits · <%= vocab %> scores\nat the final input position" fillcolor="#ccebd9"]
+  add2 -> final -> head -> logits
+}

@@ -1,0 +1,58 @@
+digraph decision {
+  graph [rankdir=BT bgcolor="white" pad=0.22 nodesep=0.35 ranksep=0.33 fontname="DejaVu Sans" fontsize=15 fontcolor="#243746"]
+  node [shape=box style="rounded,filled" color="#506372" fillcolor="#f0f4f6" fontcolor="#172c38" fontname="DejaVu Sans" fontsize=13 margin="0.14,0.07"]
+  edge [color="#344957" arrowsize=0.76 fontname="DejaVu Sans" fontsize=11 fontcolor="#344957"]
+
+  state [label="State token IDs" fillcolor="#f8e0e4"]
+  options [label="Question + candidate token IDs\none sequence per candidate" fillcolor="#f8e0e4"]
+  embedding [label="Token embedding · width <%= width %><%= rotary ? '' : ' + sinusoidal positions' %><%= embedding_norm ? '\nEmbedding LayerNorm' : '' %>" fillcolor="#f8e0e4"]
+  state -> embedding
+
+  subgraph cluster_encoder {
+    label="Shared encoder block × <%= layers %>"; labelloc=t; labeljust=r; style="rounded"; color="#8e9ca6"; margin=14
+    x [label="Block input"]
+    self_attn [label="LayerNorm → self-attention\n<%= heads %> heads · bidirectional · padding mask<%= rotary ? '\nRoPE on Q and K' : '' %>" fillcolor="#ffe2ba"]
+    add1 [label="Add" fillcolor="#f7edb3"]
+    enc_ff [label="LayerNorm → GELU feed-forward" fillcolor="#ccebf4"]
+    add2 [label="Add" fillcolor="#f7edb3"]
+    x -> self_attn -> add1 -> enc_ff -> add2
+    x:w -> add1:w [label="residual" color="#627d88"]
+    add1:w -> add2:w [label="residual" color="#627d88"]
+  }
+  embedding -> x
+  memory [label="Final LayerNorm\nState memory"]
+  add2 -> memory
+  query [label="Same embedding, <%= layers %> encoder blocks\nand final LayerNorm · shared weights" fillcolor="#f8e0e4"]
+  options -> query
+
+  subgraph cluster_interaction {
+    label="Interaction block × <%= interactions %>"; labelloc=t; labeljust=l; style="rounded"; color="#8e9ca6"; margin=14
+    y [label="Candidate stream"]
+    qnorm [label="LayerNorm" fillcolor="#f7edb3"]
+    cross [label="Cross-attention\nstate padding mask" fillcolor="#ffe2ba"]
+    add3 [label="Add" fillcolor="#f7edb3"]
+    int_ff [label="LayerNorm → GELU feed-forward" fillcolor="#ccebf4"]
+    add4 [label="Add" fillcolor="#f7edb3"]
+    y -> qnorm
+    qnorm -> cross [label="Q"]
+    cross -> add3 -> int_ff -> add4
+    y:e -> add3:e [label="residual" color="#627d88"]
+    add3:e -> add4:e [label="residual" color="#627d88"]
+  }
+  query -> y
+  memory -> cross:w [label="K, V"]
+  pooled [label="Masked mean over <%= candidate_only ? 'answer' : 'question + candidate' %> tokens\nq" fillcolor="#ccebf4"]
+  add4 -> pooled
+<% if matching -%>
+  state_pool [label="Masked mean over state tokens\ns" fillcolor="#ccebf4"]
+  match [label="Concatenate q, s, q ⊙ s, |q − s|\nLinear → GELU" fillcolor="#dfe2f7"]
+  memory -> state_pool
+  state_pool -> match
+  pooled -> match -> score
+<% else -%>
+  pooled -> score
+<% end -%>
+  score [label="Linear → one logit per candidate\nMask padded candidates" fillcolor="#dfe2f7"]
+  probs [label="Predictor · softmax over valid candidates\nCandidate probabilities" fillcolor="#ccebd9"]
+  score -> probs [label="logits / temperature"]
+}
